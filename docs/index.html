@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14111f">
+  <title>扎啤</title>
+  <link rel="stylesheet" href="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.9/css/bootstrap.min.css">
+  <style>
+    :root { --accent: #ff4d6d; --accent-2: #ffb703; }
+    html { -webkit-tap-highlight-color: transparent; }
+    body {
+      background: radial-gradient(1200px 600px at 50% -10%, #3a1c4f 0%, #14111f 60%) fixed;
+      min-height: 100vh;
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+      padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+      -webkit-user-select: none; user-select: none;
+    }
+    .topbar {
+      position: sticky; top: 0; z-index: 10;
+      padding-top: calc(.75rem + env(safe-area-inset-top));
+      background: rgba(20, 17, 31, .8);
+      -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255, 255, 255, .08);
+    }
+    .title { font-weight: 800; letter-spacing: .02em; }
+    .title span { background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+    .sound-btn {
+      position: relative; overflow: hidden; width: 100%;
+      aspect-ratio: 1 / 1; padding: 0;
+      border: 1px solid rgba(255, 255, 255, .1); border-radius: 1.25rem;
+      background: #221c33 center / cover no-repeat;
+      color: #fff; text-align: left;
+      touch-action: manipulation;
+      transition: transform .12s ease, box-shadow .2s ease, border-color .2s ease;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+    }
+    .sound-btn.grad-0 { background-image: linear-gradient(135deg, #ff4d6d, #ffb703); }
+    .sound-btn.grad-1 { background-image: linear-gradient(135deg, #7b2ff7, #f107a3); }
+    .sound-btn.grad-2 { background-image: linear-gradient(135deg, #00b4d8, #48cae4 55%, #90e0ef); }
+    .sound-btn:active { transform: scale(.96); }
+    .sound-btn::before {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(to top, rgba(10, 8, 18, .92) 0%, rgba(10, 8, 18, .15) 60%, rgba(10, 8, 18, .25) 100%);
+    }
+    .sound-btn .label { position: absolute; left: .85rem; right: .85rem; bottom: .8rem; }
+    .sound-btn .name { font-weight: 700; font-size: 1rem; line-height: 1.2; text-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+    .sound-btn .dur { font-size: .75rem; opacity: .75; }
+    .sound-btn .icon {
+      position: absolute; top: .65rem; right: .65rem;
+      width: 2.25rem; height: 2.25rem; border-radius: 50%;
+      display: grid; place-items: center; font-size: .95rem;
+      background: rgba(255, 255, 255, .18);
+      -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    }
+    .sound-btn .progress-line {
+      position: absolute; left: 0; bottom: 0; height: 4px; width: 0;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    }
+    .sound-btn.playing { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255, 77, 109, .45), 0 10px 28px rgba(255, 77, 109, .3); }
+    .sound-btn.playing .icon { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+    @keyframes pulse { 50% { transform: scale(1.12); } }
+    @media (prefers-reduced-motion: reduce) { .sound-btn, .sound-btn.playing .icon { transition: none; animation: none; } }
+    .sound-btn:focus-visible, .btn:focus-visible { outline: 3px solid var(--accent-2); outline-offset: 2px; }
+
+    .btn-stop { border-radius: 999px; padding: .4rem 1rem; font-weight: 600; touch-action: manipulation; }
+    .container { max-width: 720px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container d-flex align-items-center justify-content-between pb-2">
+      <h1 class="h5 title mb-0">🎵 <span>中文梗音效板</span></h1>
+      <button id="stopAll" class="btn btn-outline-light btn-sm btn-stop" type="button">⏹ 停止</button>
+    </div>
+  </header>
+
+  <main class="container pt-3">
+    <p class="text-secondary small mb-3">点一下播放，再点一下停止。同一时间只播放一个。</p>
+    <div id="board" class="row row-cols-2 row-cols-md-3 g-3"></div>
+  </main>
+
+  <script src="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.9/js/bootstrap.bundle.min.js"></script>
+  <script>
+    // ext 缺省为 mp3；没有 img 的条目使用渐变背景（grad 为渐变色序号）
+    const SOUNDS = [
+      { id: 'jinitaimei',     name: '鸡你太美',        ext: 'wav', grad: 0 },
+      { id: 'changtiaorap',   name: '唱跳 rap 篮球',   ext: 'wav', grad: 1 },
+      { id: 'ni-gan-ma',      name: '你干嘛',          grad: 2 },
+      { id: 'bing-chilling',  name: 'Bing Chilling 冰淇淋', img: 'bing-chilling.jpg' },
+      { id: 'super-idol',     name: 'Super Idol',     img: 'super-idol.jpg' },
+      { id: 'bald-dance',     name: 'Bald Dance',     img: 'bald-dance.jpg' },
+      { id: 'ching-cheng',    name: 'Ching Cheng',    img: 'ching-cheng.jpg' },
+      { id: 'eggman',         name: 'Eggman',         img: 'eggman.jpg' },
+      { id: 'oohooh',         name: 'Oohooh',         img: 'oohooh.jpg' },
+      { id: 'monkey-singing', name: 'Monkey Singing', img: 'monkey-singing.png' },
+      { id: 'phone-ringing',  name: 'Phone Ringing',  img: 'phone-ringing.jpg' },
+      { id: 'rising-sun',     name: 'Rising Sun',     img: 'rising-sun.jpg' }
+    ];
+    const DIR = 'meme-sounds/';
+    const board = document.getElementById('board');
+    const items = new Map();   // id -> { audio, btn, icon, bar, dur }
+    let current = null;
+
+    const fmt = s => isFinite(s) ? Math.round(s) + ' 秒' : '';
+
+    SOUNDS.forEach(s => {
+      const col = document.createElement('div');
+      col.className = 'col';
+      col.innerHTML =
+        '<button type="button" class="sound-btn' + (s.img ? '' : ' grad-' + s.grad) + '" aria-label="播放 ' + s.name + '"' +
+          (s.img ? ' style="background-image:url(' + DIR + s.img + ')"' : '') + '>' +
+          '<span class="icon">▶</span>' +
+          '<span class="label"><div class="name">' + s.name + '</div><div class="dur">&nbsp;</div></span>' +
+          '<span class="progress-line"></span>' +
+        '</button>';
+      board.appendChild(col);
+
+      const btn = col.querySelector('.sound-btn');
+      const audio = new Audio(DIR + s.id + '.' + (s.ext || 'mp3'));
+      audio.preload = 'metadata';
+      const it = { audio, btn, icon: btn.querySelector('.icon'), bar: btn.querySelector('.progress-line'), dur: btn.querySelector('.dur') };
+      items.set(s.id, it);
+
+      audio.addEventListener('loadedmetadata', () => { it.dur.textContent = fmt(audio.duration); });
+      audio.addEventListener('timeupdate', () => { it.bar.style.width = (audio.currentTime / audio.duration * 100 || 0) + '%'; });
+      audio.addEventListener('ended', () => reset(it));
+      audio.addEventListener('error', () => { it.dur.textContent = '加载失败'; });
+
+      btn.addEventListener('click', () => toggle(s.id));
+    });
+
+    function reset(it) {
+      it.audio.pause();
+      it.audio.currentTime = 0;
+      it.btn.classList.remove('playing');
+      it.icon.textContent = '▶';
+      it.bar.style.width = '0';
+    }
+
+    function toggle(id) {
+      const it = items.get(id);
+      const wasCurrent = current === id;
+      stopAll();
+      if (wasCurrent) return;
+      current = id;
+      it.btn.classList.add('playing');
+      it.icon.textContent = '❚❚';
+      it.audio.play().catch(() => reset(it));
+      if (navigator.vibrate) navigator.vibrate(15);
+    }
+
+    function stopAll() {
+      items.forEach(reset);
+      current = null;
+    }
+
+    document.getElementById('stopAll').addEventListener('click', stopAll);
+  </script>
+</body>
+</html>
